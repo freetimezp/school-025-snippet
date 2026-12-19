@@ -440,52 +440,111 @@ const CodeSnippetLesson = (() => {
        08. ACTIVE NAVIGATION
     ========================================= */
 
-    function initActiveNavigation() {
-        const sections = [...elements.navLinks]
-            .map((link) => {
-                const id = link.getAttribute("href");
+    /* =========================================
+   08. ACTIVE NAVIGATION
+========================================= */
 
-                if (!id || !id.startsWith("#")) {
+    function initActiveNavigation() {
+        const navLinks = [...elements.navLinks];
+
+        const sections = navLinks
+            .map((link) => {
+                const href = link.getAttribute("href");
+
+                if (!href || !href.startsWith("#")) {
                     return null;
                 }
 
-                return document.querySelector(id);
+                const section = document.querySelector(href);
+
+                if (!section) return null;
+
+                return {
+                    link,
+                    section,
+                    id: section.id,
+                };
             })
             .filter(Boolean);
 
-        if (!("IntersectionObserver" in window)) {
-            return;
+        if (!sections.length) return;
+
+        let ticking = false;
+
+        function updateActiveNavigation() {
+            const activationPoint = window.innerHeight * 0.32;
+
+            let currentSection = sections[0];
+
+            sections.forEach((item) => {
+                const rect = item.section.getBoundingClientRect();
+
+                // Select the last section whose top has crossed
+                // the activation point.
+                if (rect.top <= activationPoint) {
+                    currentSection = item;
+                }
+            });
+
+            // At the bottom of the page, activate the last section.
+            const atPageBottom =
+                window.innerHeight + window.scrollY >=
+                document.documentElement.scrollHeight - 5;
+
+            if (atPageBottom) {
+                currentSection = sections[sections.length - 1];
+            }
+
+            navLinks.forEach((link) => {
+                const isActive = link === currentSection.link;
+
+                link.classList.toggle("active", isActive);
+
+                if (isActive) {
+                    link.setAttribute("aria-current", "location");
+                } else {
+                    link.removeAttribute("aria-current");
+                }
+            });
+
+            ticking = false;
         }
 
-        const observer = new IntersectionObserver(
-            (entries) => {
-                const visibleEntries = entries
-                    .filter((entry) => entry.isIntersecting)
-                    .sort((a, b) => {
-                        return b.intersectionRatio - a.intersectionRatio;
-                    });
+        function requestNavigationUpdate() {
+            if (ticking) return;
 
-                if (!visibleEntries.length) return;
+            ticking = true;
 
-                const activeId = visibleEntries[0].target.id;
+            window.requestAnimationFrame(updateActiveNavigation);
+        }
 
-                elements.navLinks.forEach((link) => {
-                    const isActive =
-                        link.getAttribute("href") === `#${activeId}`;
-
-                    link.classList.toggle("active", isActive);
-                });
-            },
-            {
-                root: null,
-                rootMargin: "-18% 0px -65% 0px",
-                threshold: [0, 0.15, 0.3, 0.5, 0.75],
-            },
-        );
-
-        sections.forEach((section) => {
-            observer.observe(section);
+        // Update while scrolling.
+        window.addEventListener("scroll", requestNavigationUpdate, {
+            passive: true,
         });
+
+        // Update after resizing.
+        window.addEventListener("resize", requestNavigationUpdate);
+
+        // Update when clicking a navigation link.
+        navLinks.forEach((link) => {
+            link.addEventListener("click", () => {
+                const target = document.querySelector(
+                    link.getAttribute("href"),
+                );
+
+                if (!target) return;
+
+                navLinks.forEach((item) => {
+                    item.classList.toggle("active", item === link);
+                });
+
+                requestNavigationUpdate();
+            });
+        });
+
+        // Initial state.
+        updateActiveNavigation();
     }
 
     /* =========================================
